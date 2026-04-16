@@ -1,0 +1,439 @@
+╔══════════════════════════════════════════════════════════════════════╗
+║          TELEBOOKER - COMPLETE INSTALLATION & DEPLOYMENT GUIDE       ║
+║          Telegram-Based Booking SaaS for Local Businesses            ║
+╚══════════════════════════════════════════════════════════════════════╝
+
+QUICK OVERVIEW
+──────────────
+This guide walks you through setting up TeleBooker from zero to live.
+Time needed: ~60–90 minutes (first time)
+
+Stack:
+  • Backend  → FastAPI (Python) — deployed on Render
+  • Frontend → React            — deployed on Vercel
+  • Database → Supabase (Postgres)
+  • Bot      → Telegram (via BotFather)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 0 — PREREQUISITES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Install these before starting:
+
+1. Python 3.11+
+   Download: https://www.python.org/downloads/
+   Verify:   python --version
+
+2. Node.js 18+ and npm
+   Download: https://nodejs.org/
+   Verify:   node --version && npm --version
+
+3. Git
+   Download: https://git-scm.com/
+   Verify:   git --version
+
+4. Accounts needed (all free tiers work):
+   • Supabase  → https://supabase.com        (database)
+   • Render    → https://render.com          (backend hosting)
+   • Vercel    → https://vercel.com          (frontend hosting)
+   • Telegram  → https://telegram.org        (get the app)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 1 — CREATE YOUR TELEGRAM BOT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Open Telegram and search for @BotFather
+2. Send:  /newbot
+3. Enter a display name  e.g.  "My Salon Bot"
+4. Enter a username      e.g.  "my_salon_bot"  (must end in 'bot')
+5. BotFather replies with your BOT TOKEN.
+   It looks like:  1234567890:ABCDefGhIJKlmNOpqRSTUvwXYZ
+
+   ⚠️  SAVE THIS TOKEN — you'll need it shortly.
+
+Optional customisation:
+  /setdescription  → set what users see before starting
+  /setuserpic      → set bot profile photo
+  /setcommands     → add /start, /bookings commands
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 2 — SET UP SUPABASE DATABASE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Go to https://supabase.com → Sign up / Log in
+2. Click "New Project"
+   • Name: telebooker
+   • Set a strong database password (save it)
+   • Choose a region close to your users
+   • Click "Create new project" (takes ~2 minutes)
+
+3. Once created, go to:
+   Settings → API
+   Copy two values:
+     SUPABASE_URL  =  https://xxxxxxxxxxxx.supabase.co
+     SUPABASE_KEY  =  eyJ... (the "anon / public" key)
+
+4. Create the database tables:
+   → Go to SQL Editor (left sidebar)
+   → Click "New query"
+   → Copy ALL contents from  docs/supabase_schema.sql
+   → Paste and click "Run"
+   → You should see "Success" for all 3 tables
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 3 — BACKEND LOCAL SETUP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Open a terminal in the project root folder:
+
+  # Enter backend folder
+  cd backend
+
+  # Create a virtual environment
+  python -m venv venv
+
+  # Activate it
+  # On Windows:
+  venv\Scripts\activate
+  # On Mac/Linux:
+  source venv/bin/activate
+
+  # Install dependencies
+  pip install -r requirements.txt
+
+  # Create your .env file from the example
+  cp .env.example .env
+
+  # Open .env and fill in your values:
+  #   TELEGRAM_BOT_TOKEN    = (from Step 1)
+  #   TELEGRAM_WEBHOOK_SECRET = any random string, e.g. mysecret123
+  #   SUPABASE_URL          = (from Step 2)
+  #   SUPABASE_KEY          = (from Step 2)
+  #   APP_URL               = http://localhost:8000  (for now)
+  #   ADMIN_SECRET_KEY      = choose a strong password for the dashboard
+
+  # Start the backend
+  python main.py
+
+  ✅ You should see:
+     Uvicorn running on http://0.0.0.0:8000
+     Visit http://localhost:8000 — you should see: {"status":"TeleBooker API is running 🚀"}
+     Visit http://localhost:8000/docs for interactive API docs
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 4 — SET UP WEBHOOK (LOCAL TESTING WITH NGROK)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Telegram needs a public HTTPS URL to send messages to your bot.
+Ngrok creates a temporary public tunnel to your localhost.
+
+1. Download ngrok: https://ngrok.com/download
+2. Sign up (free) and get your authtoken
+3. Run ngrok in a NEW terminal:
+     ngrok http 8000
+
+   You'll see something like:
+     Forwarding  https://abc123.ngrok-free.app -> http://localhost:8000
+
+4. Copy the https URL (e.g. https://abc123.ngrok-free.app)
+
+5. Update APP_URL in your .env:
+     APP_URL=https://abc123.ngrok-free.app
+
+6. Register the webhook with Telegram (backend must be running):
+     python setup_webhook.py
+
+   You should see:
+     ✅ Webhook set to: https://abc123.ngrok-free.app/webhook/mysecret123
+
+7. Test your bot:
+   → Open Telegram, find your bot, send /start
+   → You should see the menu with buttons!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 5 — FRONTEND LOCAL SETUP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Open a NEW terminal:
+
+  # Enter frontend folder
+  cd frontend
+
+  # Install dependencies
+  npm install
+
+  # Create .env file
+  cp .env.example .env
+
+  # Edit .env:
+  #   REACT_APP_API_URL=http://localhost:8000
+
+  # Start frontend
+  npm start
+
+  ✅ Browser opens at http://localhost:3000
+     Login with your ADMIN_SECRET_KEY password
+     You should see the dashboard!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 6 — TEST EVERYTHING (LOCAL)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Run through this checklist:
+
+BOT TESTS:
+  [ ] Send /start            → see main menu with 4 buttons
+  [ ] Tap "Book Appointment" → see service list
+  [ ] Select a service       → see date picker
+  [ ] Pick a date            → see time slots
+  [ ] Pick a time            → asked for name
+  [ ] Type your name         → see booking confirmation
+  [ ] Send /bookings         → see your booking listed
+  [ ] Tap "FAQ"              → see FAQ options
+  [ ] Tap "Opening Hours"    → see hours
+  [ ] Tap "Place Order"      → follow order flow
+
+DASHBOARD TESTS:
+  [ ] Login with ADMIN_SECRET_KEY password
+  [ ] Dashboard shows stats (bookings, orders, customers)
+  [ ] Bookings page shows the booking you just made
+  [ ] Change booking status → check it updates
+  [ ] Customers page shows your Telegram user
+  [ ] Logout works
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 7 — DEPLOY BACKEND TO RENDER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Push your project to GitHub:
+     git init
+     git add .
+     git commit -m "Initial TeleBooker commit"
+     # Create a repo on github.com, then:
+     git remote add origin https://github.com/YOUR_USERNAME/telebooker.git
+     git push -u origin main
+
+2. Go to https://render.com → Log in
+
+3. Click "New +" → "Web Service"
+
+4. Connect your GitHub repo
+
+5. Configure the service:
+     Name:            telebooker-api
+     Root Directory:  backend          ← IMPORTANT
+     Environment:     Python 3
+     Build Command:   pip install -r requirements.txt
+     Start Command:   uvicorn main:app --host 0.0.0.0 --port $PORT
+
+6. Scroll to "Environment Variables" and add ALL of these:
+     TELEGRAM_BOT_TOKEN      = (your bot token)
+     TELEGRAM_WEBHOOK_SECRET = (your secret string)
+     SUPABASE_URL            = (your supabase URL)
+     SUPABASE_KEY            = (your supabase key)
+     APP_URL                 = https://telebooker-api.onrender.com  ← your Render URL
+     ADMIN_SECRET_KEY        = (your dashboard password)
+
+7. Click "Create Web Service"
+   → Wait 3-5 minutes for the first deploy
+
+8. Once deployed, copy your Render URL:
+   e.g. https://telebooker-api.onrender.com
+
+9. Update the webhook — run locally:
+     # Edit .env: APP_URL=https://telebooker-api.onrender.com
+     python setup_webhook.py
+
+   OR run via curl:
+     curl "https://api.telegram.org/bot<YOUR_TOKEN>/setWebhook?url=https://telebooker-api.onrender.com/webhook/<YOUR_SECRET>"
+
+   ✅ Your bot is now live 24/7!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 8 — DEPLOY FRONTEND TO VERCEL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Go to https://vercel.com → Log in with GitHub
+
+2. Click "Add New Project"
+
+3. Import your GitHub repository
+
+4. Configure:
+     Root Directory: frontend          ← IMPORTANT
+     Framework:      Create React App  (auto-detected)
+
+5. Add Environment Variable:
+     REACT_APP_API_URL = https://telebooker-api.onrender.com
+
+6. Click "Deploy"
+   → Wait ~2 minutes
+
+7. Vercel gives you a URL like:
+   https://telebooker-dashboard.vercel.app
+
+   ✅ Your dashboard is live!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STEP 9 — CUSTOMISE FOR YOUR CLIENT'S BUSINESS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Edit these in backend/services/bot_service.py:
+
+  FAQ_HOURS  → Change opening hours
+  FAQ_PRICE  → Change service names and prices
+  FAQ_LOC    → Change address and Google Maps link
+  CONTACT    → Change phone/email/Instagram
+  WELCOME_MSG → Change greeting text
+
+  service_keyboard() → Change service list to match the business
+  time_slot_keyboard() → Change available time slots
+
+After editing, commit and push to GitHub.
+Render auto-deploys on every push (if auto-deploy is ON).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TROUBLESHOOTING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Bot not responding?
+  → Check webhook is set: https://api.telegram.org/bot<TOKEN>/getWebhookInfo
+  → Make sure APP_URL is HTTPS (not HTTP)
+  → Check Render logs for errors
+
+Dashboard login fails?
+  → ADMIN_SECRET_KEY must match exactly in .env and Render env vars
+  → Check REACT_APP_API_URL has no trailing slash
+
+Supabase errors?
+  → Double check SUPABASE_URL and SUPABASE_KEY
+  → Make sure you ran the SQL schema
+  → Check RLS policies are created
+
+Render "Application failed to respond"?
+  → Root Directory must be set to 'backend'
+  → Start command: uvicorn main:app --host 0.0.0.0 --port $PORT
+  → Check all env vars are set
+
+CORS errors in browser?
+  → Add your Vercel URL to the origins list in backend/main.py:
+    allow_origins=["https://your-app.vercel.app"]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PROJECT STRUCTURE REFERENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+telegram-saas/
+├── backend/
+│   ├── main.py                    ← FastAPI app entry point
+│   ├── requirements.txt           ← Python packages
+│   ├── .env.example               ← Copy to .env and fill in values
+│   ├── setup_webhook.py           ← Run once to register webhook
+│   ├── render.yaml                ← Render deployment config
+│   ├── routers/
+│   │   ├── webhook.py             ← Telegram message/callback handler
+│   │   ├── bookings.py            ← Bookings & orders REST API
+│   │   ├── customers.py           ← Customers REST API
+│   │   └── auth.py                ← Admin login
+│   ├── services/
+│   │   ├── bot_service.py         ← Telegram API calls, keyboards, messages
+│   │   └── booking_service.py     ← All database operations
+│   └── utils/
+│       ├── config.py              ← Environment variable settings
+│       └── supabase_client.py     ← Supabase connection
+│
+├── frontend/
+│   ├── package.json               ← npm dependencies
+│   ├── .env.example               ← Copy to .env
+│   ├── vercel.json                ← Vercel routing config
+│   └── src/
+│       ├── App.js                 ← Routes + layout
+│       ├── index.js               ← React entry point
+│       ├── lib/
+│       │   └── api.js             ← All backend API calls
+│       ├── hooks/
+│       │   └── useAuth.js         ← Auth context + login/logout
+│       ├── components/
+│       │   └── Layout.js          ← Sidebar navigation
+│       └── pages/
+│           ├── Login.js           ← Admin login screen
+│           ├── Dashboard.js       ← Stats + recent bookings
+│           ├── Bookings.js        ← Manage bookings
+│           ├── Orders.js          ← Manage orders
+│           └── Customers.js       ← View customers
+│
+└── docs/
+    ├── supabase_schema.sql        ← Run this in Supabase SQL editor
+    └── INSTALL_GUIDE.txt          ← This file
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BEGINNER VERSION (BOT ONLY — NO DASHBOARD/DB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+If you just want to test the bot without DB or dashboard:
+1. Remove the upsert_user() call in webhook.py
+2. Comment out the Supabase import in booking_service.py
+3. Store bookings in memory (dict) temporarily
+4. Run just main.py + ngrok
+This is great for demos and client pitches before full setup.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ADVANCED SAAS UPGRADE PATH
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Once you're comfortable, these upgrades make it a real SaaS:
+
+1. MULTI-TENANT (serve multiple businesses)
+   → Add a "businesses" table with bot_token, settings
+   → Each client gets their own bot token
+   → All data tagged by business_id
+
+2. SUBSCRIPTION / PAYMENTS
+   → Add Razorpay or Stripe payment links in the bot
+   → Track subscription status in Supabase
+   → Gate dashboard access by subscription
+
+3. ROLE-BASED ACCESS
+   → Add JWT auth (python-jose) for the dashboard
+   → Staff role (view only) vs Admin role (full access)
+
+4. WHATSAPP UPGRADE
+   → Use Meta Cloud API (free tier)
+   → Same FastAPI backend, different webhook
+   → Twilio WhatsApp API is also easy to start with
+
+5. NOTIFICATIONS TO ADMIN
+   → Send yourself a Telegram message when a new booking arrives
+   → Use bot.send_message(ADMIN_CHAT_ID, ...) in booking_service.py
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MONETISATION STRATEGY (₹ PRICING)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Suggested plans for Indian local businesses:
+
+  STARTER   ₹ 999/month  → 1 bot, up to 50 bookings/month, basic dashboard
+  GROWTH    ₹1,999/month → 1 bot, unlimited bookings, order management, support
+  PRO       ₹3,999/month → multi-bot, priority support, WhatsApp add-on
+
+How to sell:
+  1. Pick a local salon/clinic/shop
+  2. Set up a demo bot with THEIR business name and services
+  3. Walk in and show the bot LIVE on your phone
+  4. Offer a free 7-day trial
+  5. They keep paying monthly for you to host & maintain it
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SCALING TIPS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  • Replace in-memory sessions with Redis (upstash.com free tier)
+  • Add a task queue (Celery or ARQ) for notifications
+  • Supabase free tier handles up to 500MB, 2GB bandwidth/month
+  • Render free tier sleeps after 15 min inactivity → upgrade to $7/month plan
+    when you have paying clients
+  • Use Render's "Health Check" to keep service awake
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Good luck! You've got a production-ready SaaS foundation. 🚀
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
